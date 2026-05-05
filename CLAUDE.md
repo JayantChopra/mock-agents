@@ -1,10 +1,12 @@
 # CLAUDE.md
 
-Repo guide for AI coding tools (Claude Code, Cursor, etc.). For human onboarding, read `README.md` first.
+Repo guide for AI coding tools (Claude Code, Cursor, Windsurf, etc.). For human onboarding, read `README.md` first.
 
 ## What this repo is
 
-A **Keystone-by-Polarity onboarding template**. The agent in this repo is `lipost` — a personal LinkedIn post drafter that learns the user's voice from `samples/posts.md` and uses Gemini (wrapped via `polarity_keystone.wrap_google_genai`) to produce drafts. Every LLM call is auto-traced to Keystone; `keystone/example.yaml` is the eval spec.
+A **Keystone-by-Polarity onboarding template**. The bundled agent is `lipost` — a personal LinkedIn post drafter that uses Gemini, wrapped via `polarity_keystone.wrap_google_genai`, so every LLM call is auto-traced to Keystone. `keystone/example.yaml` is the eval spec.
+
+**This is a template, not a product.** Cloners are expected to fork and modify freely. There are no backwards-compatibility constraints — refactor aggressively when it serves the user's actual use case. The interesting reusable thing here is the *wiring* (deterministic input → wrapped LLM call → postprocessing → eval spec), not the LinkedIn-ness.
 
 ## How to run things
 
@@ -28,7 +30,7 @@ Pipeline (`linkedin_agent/agent.py:run`):
 
 ```
 parse_samples(path)              # samples.py
-  → compute_fingerprint(posts)   # style.py — pure-Python stats
+  → compute_fingerprint(posts)   # style.py — pure-Python stats, no LLM
   → archetype = hooks.pick(mood, fingerprint)              # hooks.py
   → (system, user) = prompts.build(...)                     # prompts.py
   → drafts = gemini_client().models.generate_content(...)   # llm.py — wrapped
@@ -38,10 +40,26 @@ parse_samples(path)              # samples.py
 
 Key files:
 
-- `linkedin_agent/llm.py:gemini_client` — **the only place** a Gemini client is built. Wraps with `polarity_keystone.wrap_google_genai(client, keystone=Keystone())`. Cached as a singleton. Has fallbacks for alternative SDK shapes; if your installed `polarity-keystone` version exposes the wrap differently, fix it here only.
+- `linkedin_agent/llm.py:gemini_client` — **the only place** a Gemini client is built. Wraps with `polarity_keystone.wrap_google_genai(client, keystone=Keystone())`. Cached as a singleton. If swapping LLM providers, this is the *only* file that needs to change.
 - `linkedin_agent/prompts.py:BANNED_PHRASES` — single source of truth for the cliche-blocklist; referenced by both the system prompt and the eval spec (scenario 5).
 - `linkedin_agent/style.py` — fingerprint is **deterministic** (no LLM). Keeps Keystone evals stable.
-- `keystone/example.yaml` — currently a documentation-only placeholder. Run `ks setup` to scaffold the real schema, then port the seven scenarios listed in the file's comments.
+- `keystone/example.yaml` — currently a documentation-only placeholder. `ks setup` overwrites it with the real schema; the seven scenarios listed in the file are a starter contract.
+
+After the user runs `ks setup`, expect new tool-specific skill files to appear: `.claude/skills/keystone/SKILL.md`, `.cursor/rules/keystone.mdc`, `.gemini/skills/keystone/SKILL.md`, etc. **Those are Keystone's own conventions, written by Polarity.** This `CLAUDE.md` is the authoritative source for *this agent's* conventions. They don't conflict — Keystone's skill teaches you Keystone, this file teaches you the agent. If they ever appear to disagree, defer to Keystone's skill on Keystone-specific matters and to this file on agent-specific ones.
+
+## Common modifications (when the user asks)
+
+- **Swap LLM provider** (e.g., to OpenAI or Anthropic): edit only `linkedin_agent/llm.py`. `polarity_keystone` already exports `wrap_openai`, `wrap_anthropic`, `wrap_mistral`, `wrap_claude_agent_sdk`. The rest of the codebase is provider-agnostic.
+- **Swap input source** (e.g., from pasted posts to a database, an API, or a file glob): replace `linkedin_agent/samples.py:parse_samples` with a function returning `list[Post]` (or your own dataclass — feel free to redesign).
+- **Adapt to a different domain** (not LinkedIn): replace `samples/posts.md` with whatever input matters, rewrite `linkedin_agent/prompts.py` for the new task, optionally drop `hooks.py` if hook-archetype framing doesn't fit. Keep `llm.py` as-is.
+- **Add eval scenarios**: extend `keystone/example.yaml` after `ks setup` scaffolds the real schema. Re-import `BANNED_PHRASES` from `linkedin_agent.prompts` rather than duplicating the list.
+- **Change hook archetypes**: edit `linkedin_agent/hooks.py:ARCHETYPES` and the `_MOOD_BIAS` table; the picker logic doesn't need changes.
+
+## Gemini free-tier reality (heads up before suggesting eval loops)
+
+- The free Gemini key returns 503 "high demand" during peak hours — that's Google's capacity, not user code. Don't suggest aggressive retry loops as a first response; recommend a paid key.
+- The free tier doesn't grant access to every model the docs list. We confirmed `gemini-2.0-flash` returns `limit: 0` for free-tier projects. Stay on `gemini-2.5-flash` (the default) unless the user has a paid key.
+- Keystone eval runs hammer the LLM. **For real eval work, the user should be on a paid Gemini key.** Mention this proactively if they're about to run a 50-iteration eval loop on the free tier.
 
 ## Conventions
 
@@ -52,4 +70,4 @@ Key files:
 
 ## Status
 
-Initial implementation: 2026-05-05. Agent + pipeline + CLI working. `keystone/example.yaml` is a placeholder — the real spec is generated by `ks setup` per the README quickstart.
+Initial implementation: 2026-05-05. Agent + pipeline + CLI verified working end-to-end against `gemini-2.5-flash` free tier (one successful run produced a clean, on-archetype draft). `keystone/example.yaml` is a documentation placeholder — the real spec is generated by `ks setup`.
