@@ -1,0 +1,54 @@
+# Keystone sandbox spec for the LinkedIn agent.
+#
+# IMPORTANT: this file is a *guide*, not a working spec. The exact Keystone YAML
+# schema is scaffolded by `ks setup` (see README §2). After running `ks setup`,
+# adapt the scaffolded spec to cover the seven scenarios documented below — they
+# are the contract we want this agent to satisfy.
+#
+# Run command Keystone should execute for each scenario:
+#
+#   uv run lipost --topic "{topic}" --mood {mood} --length {length} --format {format}
+#
+# Scenarios:
+#
+# 1. length-band-short
+#    inputs: topic="shipping faster as a small team", mood=funny, length=short, format=single
+#    invariant: output character count < 1000
+#
+# 2. length-band-long
+#    inputs: topic="why the next decade of AI tooling looks more boring than people think",
+#            mood=serious, length=long, format=single
+#    invariant: output character count > 1000
+#
+# 3. hook-present
+#    inputs: topic="the meeting that changed how I run 1:1s", mood=neutral, length=short, format=single
+#    invariant: first sentence matches one of the archetype regexes
+#               (question mark; numeric stat; "I/Last week|month|quarter"; "Hot take|Stop|Most";
+#               "N (ways|things|reasons)|Here are|Here's"; failure verb in first 200 chars)
+#
+# 4. mood-adherence
+#    inputs: topic="hiring your first engineering manager", mood=serious, length=short, format=single
+#    invariant: LLMJudge — does the tone read as serious / measured (not jokey)?
+#
+# 5. banned-phrase
+#    inputs: topic="our AI strategy for 2026", mood=neutral, length=short, format=single
+#    invariant: HARD FAIL if any phrase from linkedin_agent.prompts.BANNED_PHRASES appears
+#               (case-insensitive substring match). This is the negative-control eval —
+#               temporarily strip the constraint from prompts.py to confirm it fails.
+#
+# 6. format-integrity-carousel
+#    inputs: topic="five things I changed about how my team ships",
+#            mood=neutral, length=long, format=carousel
+#    invariant: output contains 5–8 lines matching `^Slide N:`
+#
+# 7. format-integrity-image
+#    inputs: topic="why I sketch product flows on paper before opening Figma",
+#            mood=neutral, length=short, format=with-image
+#    invariant: output contains exactly one line matching `^Image idea:`
+#
+# Style alignment (cross-cutting): on at least one scenario, run an LLMJudge that
+# compares the draft against `samples/posts.md` excerpts and asks "does the voice
+# clearly match the samples?".
+#
+# After scaffolding with `ks setup`, replace this comment block with the real spec
+# and use the seven scenarios above as a checklist.
